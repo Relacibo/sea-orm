@@ -44,6 +44,34 @@ where
         self.join_rev(JoinType::InnerJoin, R::to())
     }
 
+    /// Join with a Linked Entity
+    pub fn join_linked<L, F, T>(mut self, join_type: JoinType, linked: L) -> Self
+    where
+        L: Linked<FromEntity = F, ToEntity = T>,
+        F: EntityTrait,
+        T: EntityTrait,
+    {
+        for mut rel in linked.link().into_iter() {
+            let to_tbl = unpack_table_ref(&rel.to_tbl);
+            let from_tbl = unpack_table_ref(&rel.from_tbl);
+            let table_ref = rel.to_tbl;
+
+            let mut condition = Condition::all().add(join_tbl_on_condition(
+                SeaRc::clone(&from_tbl),
+                SeaRc::clone(&to_tbl),
+                rel.from_col,
+                rel.to_col,
+            ));
+            if let Some(f) = rel.on_condition.take() {
+                condition = condition.add(f(SeaRc::clone(&from_tbl), SeaRc::clone(&to_tbl)));
+            }
+
+            self.query()
+                .join_as(join_type, table_ref, to_tbl, condition);
+        }
+        self
+    }
+
     /// Left Join with a Related Entity and select both Entity.
     pub fn find_also_related<R>(self, r: R) -> SelectTwo<E, R>
     where
